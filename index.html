@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Bayrak Sekme Simülasyonu</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; }
+        #winner-ui { 
+            position: absolute; top: 20px; width: 100%; text-align: center; 
+            color: #fff; font-family: sans-serif; font-size: 20px; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="winner-ui">Bayraklar Yarışıyor!</div>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Body, Events } = Matter;
+
+const engine = Engine.create();
+const world = engine.world;
+
+const render = Render.create({
+    element: document.body,
+    engine: engine,
+    options: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        wireframes: false,
+        background: '#111'
+    }
+});
+
+Render.run(render);
+Runner.run(Runner.create(), engine);
+
+const centerX = window.innerWidth / 2;
+const centerY = window.innerHeight / 2;
+const cageRadius = 230;
+
+// --- FİZİK AYARLARI (SEKME İÇİN KRİTİK) ---
+const flagOptions = {
+    restitution: 0.7,      // SEKME: 0 ile 1 arası. 0.7 çok canlı bir sekme sağlar.
+    friction: 0.005,       // SÜRTÜNME: Çok düşük tuttum ki bayraklar birbirine yapışmasın.
+    frictionAir: 0.001,    // HAVA DİRENCİ: Düşük tuttum ki hızlarını kaybetmesinler.
+    density: 0.01          // YOĞUNLUK: Birbirlerini itebilmeleri için ağırlık verdik.
+};
+
+const countryData = [
+    {n: 'Türkiye', c: 'tr'}, {n: 'Almanya', c: 'de'}, {n: 'Fransa', c: 'fr'},
+    {n: 'İngiltere', c: 'gb'}, {n: 'Japonya', c: 'jp'}, {n: 'Brezilya', c: 'br'},
+    {n: 'İtalya', c: 'it'}, {n: 'ABD', c: 'us'}, {n: 'Kore', c: 'kr'}
+];
+
+// --- DÖNEN KAFES ---
+const segments = 40;
+const gapSize = 4; // Çıkış boşluğu
+const cageParts = [];
+
+for (let i = 0; i < segments; i++) {
+    if (i < gapSize) continue;
+
+    const angle = (i / segments) * Math.PI * 2;
+    const x = centerX + Math.cos(angle) * cageRadius;
+    const y = centerY + Math.sin(angle) * cageRadius;
+
+    const part = Bodies.rectangle(x, y, 40, 15, {
+        isStatic: true,
+        angle: angle + Math.PI / 2,
+        restitution: 0.9, // Halkaya çarpınca bayraklar fırlasın
+        render: { fillStyle: '#3498db' }
+    });
+    cageParts.push(part);
+}
+Composite.add(world, cageParts);
+
+// --- BAYRAKLARI EKLE ---
+countryData.forEach((country, index) => {
+    // Bayrakları merkezin etrafına biraz dağınık atalım ki hemen iç içe geçmesinler
+    const offsetX = (Math.random() - 0.5) * 100;
+    const offsetY = (Math.random() - 0.5) * 100;
+
+    const flag = Bodies.rectangle(centerX + offsetX, centerY + offsetY, 45, 30, {
+        ...flagOptions,
+        label: country.n,
+        render: {
+            sprite: {
+                texture: `https://flagcdn.com/w80/${country.c}.png`,
+                xScale: 0.6, yScale: 0.6
+            }
+        }
+    });
+    Composite.add(world, flag);
+});
+
+// --- HAREKET VE ÇARPIŞMA TAKİBİ ---
+Events.on(engine, 'beforeUpdate', () => {
+    const rotationSpeed = 0.02; // Kafes dönme hızı
+    
+    cageParts.forEach(part => {
+        const currentAngle = Math.atan2(part.position.y - centerY, part.position.x - centerX);
+        const nextAngle = currentAngle + rotationSpeed;
+        const nextX = centerX + Math.cos(nextAngle) * cageRadius;
+        const nextY = centerY + Math.sin(nextAngle) * cageRadius;
+        Body.setPosition(part, { x: nextX, y: nextY });
+        Body.setAngle(part, nextAngle + Math.PI / 2);
+    });
+
+    // Dışarı çıkanları kontrol et
+    Composite.allBodies(world).forEach(body => {
+        if (!body.isStatic && (Math.abs(body.position.x - centerX) > cageRadius + 100)) {
+            document.getElementById('winner-ui').innerText = "KAZANAN: " + body.label;
+        }
+    });
+});
+</script>
+</body>
+</html>
+
